@@ -492,14 +492,25 @@ export function PluginsPage({ notify }: { notify: (text: string) => void }) {
             <div className="list">
               {shown.length === 0 && <Empty>还没有插件</Empty>}
               {shown.map((p) => (
-                <button
+                <div
                   key={p.name}
                   className={`row-item ${current?.name === p.name ? 'active' : ''}`}
                   onClick={() => setPicked(p.name)}
                 >
                   <span className="title">{p.displayName}</span>
-                  <span className="sub">v{p.version} · {p.loaded ? 'Loaded' : p.enabled ? 'Pending' : 'Disabled'}</span>
-                </button>
+                  <span className="sub">v{p.version} · {p.loaded ? '运行中' : p.enabled ? '待加载' : '已禁用'}</span>
+                  <button
+                    type="button"
+                    className={`btn sm plug-toggle ${p.enabled ? 'is-on' : 'is-off'}`}
+                    disabled={busy === p.name}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggle(p.name, !p.enabled);
+                    }}
+                  >
+                    {p.enabled ? '禁用' : '启用'}
+                  </button>
+                </div>
               ))}
             </div>
           </>
