@@ -462,8 +462,23 @@ class PluginService:
             except Exception as exc:
                 logger.warning("安装内置插件失败 %s：%s", rel, exc)
 
+    def _enable_official(self) -> None:
+        installed = {p.manifest.name for p in self._loader.scan()}
+        changed = False
+        for rel in self._example_sources():
+            try:
+                manifest = PluginLoader.parse_manifest(EXAMPLES_DIR / rel)
+            except Exception:
+                continue
+            if manifest.name in installed and manifest.name not in self._enabled:
+                self._enabled[manifest.name] = True
+                changed = True
+        if changed:
+            self._save_state()
+
     async def start(self) -> None:
         await self._seed_official()
+        self._enable_official()
         plugins = self._loader.scan()
         if not plugins:
             logger.info("没有可用插件")
