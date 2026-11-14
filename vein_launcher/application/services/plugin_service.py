@@ -477,8 +477,6 @@ class PluginService:
             self._save_state()
 
     async def start(self) -> None:
-        await self._seed_official()
-        self._enable_official()
         plugins = self._loader.scan()
         if not plugins:
             logger.info("没有可用插件")
