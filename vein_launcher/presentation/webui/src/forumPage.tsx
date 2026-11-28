@@ -208,7 +208,7 @@ export function ForumPage({ notify }: { notify: (text: string) => void }) {
 
   if (detailLoading) {
     return (
-      <div className="page fp-page">
+      <div className="page-shell fp-page">
         <div className="fp-loading"><span className="fp-spinner" /> 正在加载帖子…</div>
       </div>
     );
@@ -216,7 +216,7 @@ export function ForumPage({ notify }: { notify: (text: string) => void }) {
 
   if (detail) {
     return (
-      <div className="page fp-page">
+      <div className="page-shell fp-page">
         <button className="btn sm ghost fp-back" onClick={() => setDetail(null)}>← 返回广场</button>
         <article className="fp-detail">
           <div className="fp-detail-head">
@@ -261,7 +261,7 @@ export function ForumPage({ notify }: { notify: (text: string) => void }) {
   }
 
   return (
-    <div className="page fp-page">
+    <div className="page-shell fp-page">
       <header className="fp-hero">
         <div>
           <h1>广场</h1>

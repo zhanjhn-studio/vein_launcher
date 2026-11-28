@@ -151,7 +151,7 @@ export function InstancePage({
 
   if (installed.length === 0) {
     return (
-      <div className="page">
+      <div className="page-shell">
         <div className="page-head">
           <h1>Instances</h1>
           <span className="muted">Manage mods, worlds and files per version</span>
@@ -167,7 +167,7 @@ export function InstancePage({
   }
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="page-head">
         <h1>Instances</h1>
         <span className="muted">{installed.length} installed</span>

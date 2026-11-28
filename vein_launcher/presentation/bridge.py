@@ -115,6 +115,20 @@ class AsyncRunner:
             pass
 
 
+def _friendly_error(exc: Exception) -> str:
+    """把雷池人机验证页、网络超时等原始异常转成人话。"""
+    text = str(exc)
+    if "468" in text or "safeline" in text.lower():
+        return "站点防护拦截了本次请求（人机验证）。请稍后重试，或稍后在浏览器完成验证。"
+    if "Timeout" in type(exc).__name__ or "timeout" in text.lower():
+        return "请求超时，请检查网络后重试。"
+    if "Cannot connect" in text or "ClientConnector" in type(exc).__name__:
+        return "无法连接到服务器，请检查网络或代理设置。"
+    if "HTTP 5" in text:
+        return "服务器暂时不可用，请稍后重试。"
+    return text
+
+
 class ApiBridge(QObject):
     """暴露给前端的接口"""
 
@@ -150,6 +164,7 @@ class ApiBridge(QObject):
             "versions.fileDelete": self._versions_file_delete,
             "versions.openFolder": self._versions_open_folder,
             "launch": self._launch,
+            "launch.select": self._launch_select,
             "game.running": self._game_running,
             "game.kill": self._game_kill,
             "game.windows": self._game_windows,
@@ -245,6 +260,11 @@ class ApiBridge(QObject):
             "plugins.installExample": self._plugins_install_example,
             "plugins.nodeStatus": self._plugins_node_status,
             "plugins.installNode": self._plugins_install_node,
+            "ai.chat": self._ai_chat,
+            "ai.quota": self._ai_quota,
+            "ai.models": self._ai_models,
+            "ai.status": self._ai_status,
+            "ai.cancel": self._ai_cancel,
             "logs.openDir": self._open_log_dir,
         }
 
@@ -460,7 +480,7 @@ class ApiBridge(QObject):
         except Exception as exc:  # 任何异常都回到前端，不吞掉
             elapsed = (time.perf_counter() - started) * 1000
             logger.exception("bridge %s failed (%.0f ms)：%s", method, elapsed, exc)
-            self._fail(request_id, str(exc))
+            self._fail(request_id, _friendly_error(exc))
 
     # ------------------------------------------------------------------
     def _ok(self, request_id: str, result: Any) -> None:
@@ -605,6 +625,10 @@ class ApiBridge(QObject):
 
     async def _java_resolve(self, major: int = 17) -> dict:
         return await self._ctx.java.ensure(int(major), download=False)
+
+    async def _launch_select(self, version_id: str = "") -> dict:
+        self._selected_version = str(version_id or "")
+        return {"ok": True, "version": self._selected_version}
 
     async def _launch(self, version_id: str, username: str = "Player") -> dict:
         merged = await self._ctx.versions.merged(str(version_id))
@@ -994,6 +1018,101 @@ class ApiBridge(QObject):
             user["avatar"] = "https://account.zhanjhn.cn" + avatar
         return user
 
+    def _ai_agent(self):
+        agent = getattr(self, "_ai_agent_obj", None)
+        if agent is None:
+            from vein_launcher.presentation.ai_agent import AIAgent
+            agent = AIAgent(self)
+            self._ai_agent_obj = agent
+        return agent
+
+    async def _ai_chat(self, messages=None, model: str = "", mode: str = "full") -> dict:
+        data = self._account_load()
+        if not data.get("session"):
+            raise ValueError("请先在「我的」登录 ZHANJHN 统一账号")
+        history = messages if isinstance(messages, list) else []
+        import logging as _log
+        _log.getLogger(__name__).info("ai.chat history=%s model=%s mode=%s", len(history), model, mode)
+        old_task = getattr(self, "_ai_task", None)
+        if old_task is not None and not old_task.done():
+            old_task.cancel()
+        task = asyncio.create_task(self._ai_agent().run(history, str(model or ""), str(mode or "full")))
+        self._ai_task = task
+
+        def _finished(done_task) -> None:
+            if done_task.cancelled():
+                self._run_js("window.__veinAi && window.__veinAi(" + json.dumps({"type": "done", "cancelled": True}, ensure_ascii=False) + ");")
+                return
+            exc = None
+            try:
+                exc = done_task.exception()
+            except Exception:
+                exc = None
+            if exc is not None:
+                self._run_js(
+                    "window.__veinAi && window.__veinAi("
+                    + json.dumps({"type": "error", "message": _friendly_error(exc)}, ensure_ascii=False)
+                    + ");"
+                )
+
+        task.add_done_callback(_finished)
+        return {"started": True}
+
+    async def _ai_cancel(self) -> dict:
+        task = getattr(self, "_ai_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+        return {"ok": True}
+
+    async def _ai_status(self) -> dict:
+        import aiohttp
+        data = self._account_load()
+        session = str(data.get("session") or "")
+        if not session:
+            return {"loggedIn": False, "online": False}
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=8)) as http:
+                async with http.get(
+                    "https://account.zhanjhn.cn/api/ai/status",
+                    headers={"Authorization": f"Bearer {session}"},
+                ) as resp:
+                    payload = await resp.json(content_type=None)
+                    payload["loggedIn"] = True
+                    return payload
+        except Exception as exc:
+            return {"loggedIn": True, "online": False, "error": str(exc)}
+
+    async def _ai_quota(self) -> dict:
+        import aiohttp
+        data = self._account_load()
+        session = str(data.get("session") or "")
+        if not session:
+            return {"loggedIn": False}
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as http:
+            async with http.get(
+                "https://account.zhanjhn.cn/api/ai/quota",
+                headers={"Authorization": f"Bearer {session}"},
+            ) as resp:
+                payload = await resp.json(content_type=None)
+                if resp.status != 200:
+                    return {"loggedIn": True, "error": payload}
+                payload["loggedIn"] = True
+                return payload
+
+    async def _ai_models(self) -> dict:
+        import aiohttp
+        data = self._account_load()
+        session = str(data.get("session") or "")
+        if not session:
+            return {"models": []}
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as http:
+            async with http.get(
+                "https://account.zhanjhn.cn/api/chat/models",
+                headers={"Authorization": f"Bearer {session}"},
+            ) as resp:
+                payload = await resp.json(content_type=None)
+                return payload if resp.status == 200 else {"models": []}
+
     async def _account_status(self) -> dict:
         data = self._account_load()
         session = str(data.get("session") or "")
@@ -1366,6 +1485,7 @@ class ApiBridge(QObject):
         ui = self._ui_config()
         return {
             "compactMode": bool(getattr(ui, "compact_mode", False)),
+            "reduceFx": bool(getattr(ui, "reduce_fx", True)),
             "idleSeconds": int(getattr(ui, "idle_seconds", 60) or 0),
             "wallpaper": _wallpaper_payload(getattr(ui, "wallpaper", "")),
             "accent": str(getattr(ui, "accent", "") or ""),
@@ -1374,6 +1494,7 @@ class ApiBridge(QObject):
     async def _ui_set_prefs(
         self,
         compact_mode: Any = None,
+        reduce_fx: Any = None,
         idle_seconds: Any = None,
         clear_wallpaper: bool = False,
         wallpaper: str = "",
@@ -1393,6 +1514,8 @@ class ApiBridge(QObject):
             ui.idle_seconds = 0 if seconds <= 0 else max(5, min(3600, seconds))
         if accent is not None:
             ui.accent = _normalize_hex(str(accent))
+        if reduce_fx is not None:
+            ui.reduce_fx = bool(reduce_fx)
         if clear_wallpaper:
             ui.wallpaper = ""
         elif wallpaper:
@@ -1774,14 +1897,24 @@ class ApiBridge(QObject):
         return self._ctx.mlc.set_enabled(bool(enabled))
 
     async def _mlc_agent_state(self, port: int = 0) -> dict:
-        return await self._ctx.mlc.agent_state(int(port or 0))
+        try:
+            return await self._ctx.mlc.agent_state(int(port or 0))
+        except Exception as exc:
+            if "总开关" in str(exc) or "turned off" in str(exc):
+                return {"enabled": False, "available": False, "message": "MLC 总开关未开启"}
+            raise
 
     async def _mlc_agent_chat(self, text: str = "", port: int = 0) -> dict:
         return await self._ctx.mlc.agent_chat(str(text), int(port or 0))
 
     async def _mlc_watch_start(self, interval: float = 1.0) -> dict:
-        self._ctx.mlc.start_agent_watch(float(interval or 1.0))
-        return {"watching": True}
+        try:
+            self._ctx.mlc.start_agent_watch(float(interval or 1.0))
+            return {"watching": True}
+        except Exception as exc:
+            if "总开关" in str(exc) or "turned off" in str(exc):
+                return {"watching": False, "message": "MLC 总开关未开启"}
+            raise
 
     async def _mlc_watch_stop(self) -> dict:
         self._ctx.mlc.stop_agent_watch()

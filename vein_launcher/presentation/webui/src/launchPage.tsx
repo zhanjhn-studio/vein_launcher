@@ -186,28 +186,30 @@ export function LaunchPage({
 
   return (
     <>
-      <div className="page no-anim">
+      <div className="page-shell no-anim">
         <div className="launch-grid">
         <div>
-          <div className="page-head">
-            <h1>Launch</h1>
-            <span className="muted">{installed.length} versions</span>
-            <span className="muted">·</span>
-            <span className="muted">{account ? `Offline ${account.username}` : 'Not signed in'}</span>
+          <div className="page-hero">
+            <span className="hero-mark"><img src="icons/arrow.png" alt="" /></span>
+            <div className="hero-text">
+              <h1>Launch</h1>
+              <span className="hero-sub">
+                {installed.length} 个版本 · {account ? `离线账号 ${account.username}` : '未登录账号'}
+              </span>
+            </div>
+            <div className="hero-actions">
+              <span className="stat-tile"><span>已安装</span><b>{installed.length}</b></span>
+              <span className="stat-tile"><span>运行中</span><b>{games.length}</b></span>
+            </div>
           </div>
 
           {installed.length === 0 ? (
-            <div className="card">
-              <div className="empty">
-                Nothing installed yet. Install one from Download.
+            <div className="panel">
+              <div className="empty-state">
+                <b>还没有安装任何版本</b>
+                <span>先到 Download 页装一个，或</span>
                 {onRefresh && (
-                  <button
-                    className="btn sm"
-                    style={{ marginLeft: 10 }}
-                    onClick={() => onRefresh().catch(() => {})}
-                  >
-                    刷新列表
-                  </button>
+                  <button className="btn sm" onClick={() => onRefresh().catch(() => {})}>刷新列表</button>
                 )}
               </div>
             </div>
@@ -252,7 +254,7 @@ export function LaunchPage({
             </div>
           )}
 
-          <div className="card" style={{ marginTop: 14 }}>
+          <div className="panel">
             <div className="launch-panel">
               <div className="kv">
                 <span>Instance</span>
@@ -295,9 +297,10 @@ export function LaunchPage({
           </div>
 
           {games.length > 0 && (
-            <div className="card" style={{ marginTop: 14 }}>
-              <div className="card-title">
-                Running games <span className="muted">({games.length})</span>
+            <div className="panel">
+              <div className="panel-head">
+                <h2>运行中的游戏</h2>
+                <span className="sub">{games.length} 个实例</span>
               </div>
               {games.map((game) => (
                 <div className="kv" key={game.pid}>

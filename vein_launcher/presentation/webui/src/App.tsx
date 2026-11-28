@@ -16,6 +16,8 @@ import { RadialMenu } from './radialMenu';
 import { SkinsPage } from './skinsPage';
 import { ForumPage } from './forumPage';
 import { AccountPage } from './accountPage';
+import { AiPage } from './aiPage';
+import { Notice } from './notice';
 import { RoomsPage } from './roomsPage';
 import { InstancePage } from './instancePage';
 import { ToolsPage } from './toolsPage';
@@ -28,18 +30,59 @@ import { Onboarding, Splash } from './onboarding';
 import { loadPrefs, usePrefs } from './prefs';
 import { buildPaletteEntries, COMMAND_NODES } from './commandTree';
 
-const NAV = [
-  { key: 'launch', label: 'Launch', icon: 'layui-icon-play', iconImg: 'arrow.png' },
-  { key: 'skins', label: 'Skins', icon: 'layui-icon-picture', iconImg: 'writable_book.png' },
-  { key: 'download', label: 'Download', icon: 'layui-icon-download-circle', iconImg: 'hopper.png' },
-  { key: 'plugins', label: 'Plugins', icon: 'layui-icon-app', iconImg: 'command_block.png', star: true },
-  { key: 'mlc', label: 'MLC', icon: 'layui-icon-console', iconImg: 'chest.png' },
-  { key: 'multiplayer', label: 'Multiplayer', icon: 'layui-icon-link', iconImg: 'oak_sign.png' },
-  { key: 'forum', label: 'Forum', icon: 'layui-icon-dialogue', iconImg: 'golden_apple.png' },
-  { key: 'account', label: 'Me', icon: 'layui-icon-username', iconImg: 'writable_book.png' },
-  { key: 'settings', label: 'Settings', icon: 'layui-icon-set', iconImg: 'crafting_table.png' },
-  { key: 'tools', label: 'Tools', icon: 'layui-icon-util', iconImg: 'anvil.png' },
+interface NavItem {
+  key: string;
+  label: string;
+  icon: string;
+  iconImg: string;
+  star?: boolean;
+}
+
+interface NavGroup {
+  id: string;
+  title: string;
+  items: NavItem[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'game',
+    title: '游戏',
+    items: [
+      { key: 'launch', label: 'Launch', icon: 'layui-icon-play', iconImg: 'arrow.png' },
+      { key: 'skins', label: 'Skins', icon: 'layui-icon-picture', iconImg: 'writable_book.png' },
+      { key: 'download', label: 'Download', icon: 'layui-icon-download-circle', iconImg: 'hopper.png' },
+    ],
+  },
+  {
+    id: 'extend',
+    title: '扩展',
+    items: [
+      { key: 'plugins', label: 'Plugins', icon: 'layui-icon-app', iconImg: 'command_block.png', star: true },
+      { key: 'mlc', label: 'MLC', icon: 'layui-icon-console', iconImg: 'chest.png' },
+      { key: 'multiplayer', label: 'Multiplayer', icon: 'layui-icon-link', iconImg: 'oak_sign.png' },
+    ],
+  },
+  {
+    id: 'connect',
+    title: '互联',
+    items: [
+      { key: 'forum', label: 'Forum', icon: 'layui-icon-dialogue', iconImg: 'golden_apple.png' },
+      { key: 'ai', label: 'AI', icon: 'layui-icon-star', iconImg: 'experience_bottle.png', star: true },
+      { key: 'account', label: 'Me', icon: 'layui-icon-username', iconImg: 'writable_book.png' },
+    ],
+  },
+  {
+    id: 'system',
+    title: '系统',
+    items: [
+      { key: 'settings', label: 'Settings', icon: 'layui-icon-set', iconImg: 'crafting_table.png' },
+      { key: 'tools', label: 'Tools', icon: 'layui-icon-util', iconImg: 'anvil.png' },
+    ],
+  },
 ];
+
+const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
 
 interface Announcement {
   id?: string;
@@ -179,6 +222,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (selected) rpc('launch.select', [selected]).catch(() => {});
+  }, [selected]);
+
+  useEffect(() => {
     const onInstalled = () => {
       refreshInstalled().catch(() => {});
     };
@@ -293,18 +340,12 @@ export function App() {
           <span>VEIN</span>
         </div>
         <nav className="side-nav">
-          <span
-            className="side-pill"
-            aria-hidden="true"
-            style={{
-              transform: `translateY(${Math.max(0, NAV.findIndex((n) => n.key === page)) * 46}px)`,
-            }}
-          />
           {NAV.map((item, index) => (
             <button
               key={item.key}
               style={{ ['--i' as string]: index } as React.CSSProperties}
               className={`side-btn ${page === item.key ? 'active' : ''} ${item.star ? 'star' : ''}`}
+              title={t(item.label)}
               onClick={() => {
                 setPage(item.key);
                 if (prefs.compactMode) setSideOpen(false);
@@ -346,17 +387,20 @@ export function App() {
 
         {lightNews.length > 0 && !dismissed && (
           <div className="notice-bar">
-            <i className="layui-icon layui-icon-notice" />
-            <span>{lightNews[0].title}</span>
-            {lightNews[0].content && <em>{lightNews[0].content}</em>}
-            {lightNews[0].url && (
-              <button className="btn sm" onClick={() => rpc('app.openUrl', [lightNews[0].url])}>
-                Details
+            <Notice kind={lightNews[0].level === 'heavy' ? 'warning' : 'info'}>
+              <span className="notice-title">{lightNews[0].title}</span>
+              {lightNews[0].content && <span className="notice-desc">{lightNews[0].content}</span>}
+            </Notice>
+            <div className="notice-bar-actions">
+              {lightNews[0].url && (
+                <button className="btn sm" onClick={() => rpc('app.openUrl', [lightNews[0].url])}>
+                  详情
+                </button>
+              )}
+              <button className="notice-close" onClick={() => setDismissed(true)} title="关闭">
+                <i className="layui-icon layui-icon-close" />
               </button>
-            )}
-            <button className="notice-close" onClick={() => setDismissed(true)}>
-              <i className="layui-icon layui-icon-close" />
-            </button>
+            </div>
           </div>
         )}
 
@@ -391,6 +435,7 @@ export function App() {
           {page === 'skins' && <SkinsPage notify={notify} />}
           {page === 'forum' && <ForumPage notify={notify} />}
           {page === 'account' && <AccountPage notify={notify} />}
+          {page === 'ai' && <AiPage notify={notify} />}
           {page === 'multiplayer' && <RoomsPage notify={notify} />}
           {page === 'download' && (
             <DownloadPage installed={installed} onInstalled={refreshInstalled} notify={notify} />

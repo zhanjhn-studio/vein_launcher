@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import faulthandler
 import json
@@ -259,6 +260,7 @@ class MainWindow(QMainWindow):
         self.palette.picked.connect(self._on_palette_picked)
         self.palette.send_requested.connect(self._on_palette_send)
         self.hotkeys.set_palette_callback(self.palette.open_palette)
+        self.hotkeys.set_chat_callback(self.open_ai_chat)
         self.hotkeys.enable_palette()
 
         self.channel = QWebChannel(page)
@@ -355,6 +357,32 @@ class MainWindow(QMainWindow):
         finally:
             holder["event"].set()
 
+    def open_ai_chat(self) -> None:
+        import time as _time
+        now = _time.monotonic()
+        if now - getattr(self, "_last_ai_hotkey", 0.0) < 1.0:
+            return
+        self._last_ai_hotkey = now
+        try:
+            from PySide6.QtCore import Qt as _Qt
+
+            # 保留最大化状态，只去掉最小化
+            state = self.windowState()
+            self.setWindowState((state & ~_Qt.WindowState.WindowMinimized) | _Qt.WindowState.WindowActive)
+            if not self.isVisible():
+                self.show()
+            self.raise_()
+            self.activateWindow()
+            # Windows 前台锁下第一次可能失败，稍后再试一次
+            QTimer.singleShot(180, lambda: (self.raise_(), self.activateWindow()))
+            self.bridge._run_js("window.__veinNavigate && window.__veinNavigate('ai')")
+            self.bridge._run_js(
+                "setTimeout(function(){var t=document.querySelector('.ai-composer textarea');"
+                "if(t){t.focus();}},350)"
+            )
+        except Exception:
+            logger.exception("打开 AI 对话失败")
+
     def _on_hotkey_fired(self, slot: int, text: str, title: str) -> None:
         """热键按下：优先通过 MLC agent 直接发给游戏，失败再复制到剪贴板"""
         import asyncio
@@ -391,6 +419,9 @@ class MainWindow(QMainWindow):
                 for item in data.get("favorites", [])
                 if item.get("slot") is not None and item.get("cmd")
             ]
+            palette_key = str(data.get("paletteKey") or "Q").upper()
+            if palette_key != "Q":
+                self.hotkeys.set_palette_key(palette_key)
             if not entries:
                 return
             result = self.hotkeys.bind(entries)
@@ -462,7 +493,7 @@ class MainWindow(QMainWindow):
         box.setText("游戏没有在运行、MLC agent 未连接，或 MLC 总开关未开启。")
         box.setInformativeText(f"指令已自动复制到剪贴板：\n{command}")
         box.setStandardButtons(QMessageBox.StandardButton.Ok)
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         box.open()
         QTimer.singleShot(8000, box.close)
 
@@ -479,6 +510,25 @@ class MainWindow(QMainWindow):
     def _on_renderer_crashed(self, status, exit_code: int) -> None:
         logger.critical("渲染进程终止：status=%s exit_code=%s", status, exit_code)
 
+    def _kill_game_process(self) -> None:
+        """process.kill() 是协程，必须在事件循环里 await，否则关窗不会结束游戏。"""
+        try:
+            proc = getattr(self._ctx.launcher, "process", None)
+            if proc is None:
+                return
+            runner = getattr(self.bridge, "_runner", None)
+            loop = getattr(runner, "loop", None)
+            if loop is not None and loop.is_running():
+                asyncio.run_coroutine_threadsafe(proc.kill(), loop)
+            else:
+                new_loop = asyncio.new_event_loop()
+                try:
+                    new_loop.run_until_complete(proc.kill())
+                finally:
+                    new_loop.close()
+        except Exception:
+            logger.debug("结束游戏进程失败", exc_info=True)
+
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt 约定
         logger.info("窗口关闭，开始释放资源")
         try:
@@ -487,7 +537,7 @@ class MainWindow(QMainWindow):
             logger.debug("注销全局热键失败", exc_info=True)
         try:
             self.bridge.shutdown(self._ctx)
-            self._ctx.launcher.process.kill()
+            self._kill_game_process()
         except Exception:
             logger.exception("关闭清理失败")
         finally:
@@ -583,11 +633,7 @@ def main() -> int:
         window.setWindowIcon(QIcon(str(icon)))
     window.show()
     QTimer.singleShot(1500, window._bind_saved_hotkeys)
-    # 窗口真正显示后句柄才稳定，这里再注册一次 Ctrl+Alt+Q
-    try:
-        window.hotkeys.enable_palette()
-    except Exception:
-        logger.exception("注册速查窗热键失败")
+    # 热键已在 MainWindow 构造期注册（winId 提前有效），这里不再重复注册以免 1409
     logger.info("窗口已显示")
     _schedule_auto_exit(app)
 

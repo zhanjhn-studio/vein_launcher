@@ -52,6 +52,7 @@ class UIConfig(BaseModel):
     idle_seconds: int = 60      # 启动页空闲后淡出秒数（0 = 关闭）
     wallpaper: str = ""         # 自定义壁纸路径（图片或视频）
     accent: str = ""            # 自定义主色（#rrggbb，空 = 用内置配色）
+    reduce_fx: bool = True        # 降低动画与模糊（QtWebEngine 闪烁时开启）
 
 
 class MlcConfig(BaseModel):

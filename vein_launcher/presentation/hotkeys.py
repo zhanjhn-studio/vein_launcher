@@ -28,10 +28,15 @@ ERROR_HOTKEY_ALREADY_REGISTERED = 1409
 HOTKEY_ID_BASE = 0xB300
 SUPPORTED_SLOTS = tuple(range(0, 10))  # Ctrl+Alt+0 .. Ctrl+Alt+9
 PALETTE_ID = HOTKEY_ID_BASE + 100      # Ctrl+Alt+<key>：唤起指令速查小窗
+CHAT_ID = HOTKEY_ID_BASE + 101         # Ctrl+Alt+V：唤起 AI 对话
+CHAT_VK = 0x56                          # V
+CHAT_FALLBACK_ID = HOTKEY_ID_BASE + 102   # Ctrl+Shift+V 备用
+CHAT_FALLBACK_VK = 0x56
 PALETTE_VK = 0x51                      # 默认 'Q'
 
 # 允许把小窗热键改成这些键（Ctrl+Alt + 键）
-PALETTE_KEYS: Dict[str, int] = {ch: ord(ch) for ch in "QWERTYUIOPASDFGHJKLZXCVBNM"}
+# V 保留给 AI 对话热键，不能被指令速查占用
+PALETTE_KEYS: Dict[str, int] = {ch: ord(ch) for ch in "QWERTYUIOPASDFGHJKLZXCVBNM" if ch != "V"}
 PALETTE_KEYS.update({f"F{i}": 0x6F + i for i in range(1, 13)})  # F1=0x70
 
 
@@ -75,6 +80,12 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
         self._palette_bound = False
         self._palette_vk = PALETTE_VK
         self._palette_key = "Q"
+        self._chat_cb = None
+        self._chat_bound = False
+        self._chat_fallback_bound = False
+
+    def set_chat_callback(self, callback) -> None:
+        self._chat_cb = callback
 
     def set_palette_callback(self, callback) -> None:
         """Ctrl+Alt+<key> 唤起指令速查窗的回调"""
@@ -92,6 +103,7 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
             except Exception:
                 self._hwnd = 0
             self._register_palette()
+            self._register_chat()
         return self._palette_key
 
     def enable_palette(self) -> bool:
@@ -102,7 +114,13 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
             self._hwnd = int(self._hwnd_getter() or 0)
         except Exception:
             self._hwnd = 0
-        return self._register_palette()
+        # 先无条件注销再注册：避免第二次 RegisterHotKey 返回 1409 后 flag 与系统状态失步
+        self.clear()
+        ok = self._register_palette()
+        self._register_chat()
+        if not ok:
+            logger.warning("指令速查热键注册失败：Ctrl+Alt+%s", self._palette_key)
+        return ok
 
     # ------------------------------------------------------------------ 生命周期
     def install(self) -> None:
@@ -206,13 +224,51 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
             )
         )
         self._palette_bound = ok
+        self._register_chat()
         if not ok:
             logger.warning("Ctrl+Alt+Q 注册失败（错误码 %s）", ctypes.get_last_error())
+        return ok
+
+    def _register_chat(self) -> bool:
+        if self._chat_bound:
+            return True
+        if self._user32 is None or not self._hwnd or self._chat_cb is None:
+            return False
+        ok = bool(
+            self._user32.RegisterHotKey(
+                wintypes.HWND(self._hwnd),
+                CHAT_ID,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                CHAT_VK,
+            )
+        )
+        self._chat_bound = ok
+        fallback_ok = bool(
+            self._user32.RegisterHotKey(
+                wintypes.HWND(self._hwnd),
+                CHAT_FALLBACK_ID,
+                0x0002 | 0x0004 | MOD_NOREPEAT,
+                CHAT_FALLBACK_VK,
+            )
+        )
+        self._chat_fallback_bound = fallback_ok
+        if not ok:
+            logger.warning("Ctrl+Alt+V 注册失败（错误码 %s）", ctypes.get_last_error())
         return ok
 
     def clear(self) -> None:
         if self._user32 is None:
             return
+        if self._chat_bound:
+            try:
+                self._user32.UnregisterHotKey(wintypes.HWND(self._hwnd), CHAT_FALLBACK_ID)
+            except Exception:
+                pass
+            try:
+                self._user32.UnregisterHotKey(wintypes.HWND(self._hwnd), CHAT_ID)
+            except Exception:
+                pass
+            self._chat_bound = False
         if self._palette_bound:
             try:
                 self._user32.UnregisterHotKey(wintypes.HWND(self._hwnd), PALETTE_ID)
@@ -234,7 +290,7 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
             name = bytes(event_type) if not isinstance(event_type, bytes) else event_type
         except Exception:
             name = b""
-        if name == b"windows_generic_MSG" and (self._bound or self._palette_bound):
+        if name == b"windows_generic_MSG" and (self._bound or self._palette_bound or self._chat_bound or self._chat_fallback_bound):
             try:
                 msg = ctypes.cast(int(message), ctypes.POINTER(wintypes.MSG)).contents
                 if msg.message == WM_HOTKEY:
@@ -244,6 +300,15 @@ class GlobalHotkeys(QAbstractNativeEventFilter):
         return False  # 不拦截，继续交给 Qt 处理
 
     def _fire(self, hotkey_id: int) -> None:
+        if hotkey_id in (CHAT_ID, CHAT_FALLBACK_ID):
+            if (self._chat_bound or self._chat_fallback_bound) and self._chat_cb is not None:
+                try:
+                    logger.info("Chat hotkey fired")
+                    self._chat_cb()
+                except Exception:
+                    logger.exception("唤起 AI 对话失败")
+            return
+
         if hotkey_id == PALETTE_ID:
             if self._palette_bound and self._palette_cb is not None:
                 now = time.monotonic()

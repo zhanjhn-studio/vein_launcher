@@ -190,7 +190,7 @@ export function SkinsPage({ notify }: { notify: (text: string) => void }) {
   };
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="page-head">
         <h1>Skins</h1>
         <span className="muted">Import a PNG or read the skin from LittleSkin</span>

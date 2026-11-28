@@ -73,7 +73,7 @@ export function LaunchPage({
   };
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="hero">
         <div className="hero-left">
           <div className="label">当前版本</div>
@@ -734,7 +734,7 @@ export function MlcPage({
   };
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="card-title">Vanilla control</div>
         <p className="muted" style={{ marginTop: 0 }}>

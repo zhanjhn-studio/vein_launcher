@@ -180,7 +180,7 @@ export function RoomsPage({ notify }: { notify: (text: string) => void }) {
   };
 
   return (
-    <div className="page fp-page">
+    <div className="page-shell fp-page">
       <header className="fp-hero">
         <div>
           <h1>联机</h1>

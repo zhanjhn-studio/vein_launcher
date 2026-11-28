@@ -114,3 +114,31 @@ dist_release/
 *.bundle
 .site*.tar
 
+
+
+# ===== 私有/临时文件（不上传）=====
+.tmp_status/
+.tmp_account/
+_uiverse_cloud/
+_uiverse_refresh/
+unslop/
+_realip.conf
+bt-add-internal.py
+tools/_*.py
+游戏内测试-时间效果.png
+网站状态与LLM连接指南.md
+docs/ui_*.png
+docs/ai_*.png
+docs/api_chat_ui.png
+docs/compact_radial.png
+docs/launcher_ai.png
+docs/logo_shape_check.png
+docs/plugins_page.png
+docs/plugins_toggle.png
+docs/unslop_*.png
+
+
+# ===== 私有 API 文档（不上传）=====
+docs/API_PLATFORM.md
+*.png
+!docs/RELEASE_*.md

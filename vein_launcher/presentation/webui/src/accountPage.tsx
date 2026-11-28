@@ -71,14 +71,14 @@ export function AccountPage({ notify }: { notify: (text: string) => void }) {
 
   if (loading) {
     return (
-      <div className="page fp-page">
+      <div className="page-shell fp-page">
         <div className="fp-loading"><span className="fp-spinner" /> 读取账号…</div>
       </div>
     );
   }
 
   return (
-    <div className="page fp-page">
+    <div className="page-shell fp-page">
       <header className="fp-hero">
         <div>
           <h1>我的</h1>

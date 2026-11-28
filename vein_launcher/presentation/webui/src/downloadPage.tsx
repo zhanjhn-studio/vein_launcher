@@ -242,7 +242,7 @@ export function DownloadPage({
   // ---------- 一级：分类菜单 ----------
   if (!category) {
     return (
-      <div className="page">
+      <div className="page-shell">
         <div className="page-head">
           <h1>Download</h1>
           <span className="muted">Pick a category, then choose exactly what to install</span>
@@ -272,7 +272,7 @@ export function DownloadPage({
 
   // ---------- 二级：分类内页面 ----------
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="dl-head">
         <button className="btn sm ghost" onClick={() => setCategory(null)}>
           ← Back

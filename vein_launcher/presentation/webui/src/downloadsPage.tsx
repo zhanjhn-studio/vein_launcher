@@ -55,7 +55,7 @@ export function DownloadsPage() {
   const done = tasks.filter((t) => !t.active);
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="page-head">
         <h1>下载</h1>
         <span className="muted">{active.length} 进行中 · {done.length} 已完成</span>

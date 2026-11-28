@@ -430,7 +430,7 @@ export function ToolsPage({ notify }: { notify: (text: string) => void }) {
   const failed = binding?.failed ?? [];
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="page-head">
         <h1>{t('Tools')}</h1>
         <span className="muted">{t('In-game commands')}</span>

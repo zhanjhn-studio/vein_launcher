@@ -60,11 +60,15 @@ MOCK = r"""
   function answer(method, args) {
     switch (method) {
       case 'app.info':
-        return { version: '0.1.0', dataDir: 'C:/VeinLauncher', firstRun: false, accountCount: 2 };
+        return { version: '0.7.8', dataDir: 'C:/VeinLauncher', firstRun: false, accountCount: 2 };
       case 'versions.info': return VERSIONS;
       case 'accounts.list': return ACCOUNTS;
       case 'announcements.get': return ANNOUNCEMENTS;
-      case 'update.latest': return { available: false, current: '0.1.0' };
+      case 'update.latest': return { available: false, current: '0.6.1' };
+      case 'account.status': return { loggedIn: true, user: { username: 'zhanjhn', group: { key: 'admin', name: '管理员' } } };
+      case 'ai.status': return { online: true, models: ['qwen2.5vl:7b'], default_model: 'qwen2.5vl:7b' };
+      case 'ai.models': return { models: ['qwen2.5vl:7b'] };
+      case 'ai.quota': return { loggedIn: true, admin: true, used: 0, limit: 10000 };
       case 'ui.prefs': return { compactMode: false, idleSeconds: 60, wallpaper: null };
       case 'i18n.get': return { lang: 'en_US' };
       case 'downloads.list': return [
@@ -160,6 +164,13 @@ MOCK = r"""
     cb({ objects: { bridge: new MockBridge() } });
   };
   window.qt = window.qt || { webChannelTransport: {} };
+  window.onerror = function (msg, src, line) {
+    document.title = 'JSERR ' + msg + ' @' + line;
+    var pre = document.createElement('pre');
+    pre.style.cssText = 'position:fixed;left:0;top:0;z-index:9999;background:#a00;color:#fff;padding:8px;font:12px monospace;white-space:pre-wrap';
+    pre.textContent = 'JS ERROR: ' + msg + '\n' + src + ':' + line;
+    document.body && document.body.appendChild(pre);
+  };
 })();
 </script>
 """
@@ -196,6 +207,8 @@ def main() -> int:
     app = QApplication(sys.argv[:1])
     view = QWebEngineView()
     view.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+    view.setFixedWidth(1280)
+    view.setFixedHeight(820)
     view.resize(1280, 820)
     view.show()
     view.page().setBackgroundColor(QColor("#0f1218"))
@@ -207,7 +220,16 @@ def main() -> int:
         print(f"saved: {out} ({image.width()}x{image.height()})")
         app.quit()
 
-    view.loadFinished.connect(lambda ok: QTimer.singleShot(3200, grab))
+    def expand_sidebar() -> None:
+        view.page().runJavaScript(
+            "document.querySelectorAll('.side').forEach(function(s){s.style.width='208px';});"
+            "document.querySelectorAll('.side-btn .txt,.side-group-title,.side-brand span').forEach("
+            "function(e){e.style.opacity='1';e.style.transform='none';});"
+            "document.querySelectorAll('.side-group-title').forEach(function(e){e.style.opacity='1';});"
+        )
+        QTimer.singleShot(900, grab)
+
+    view.loadFinished.connect(lambda ok: QTimer.singleShot(2800, expand_sidebar))
     view.load(QUrl.fromLocalFile(str(html)))
     QTimer.singleShot(20000, app.quit)
     app.exec()

@@ -250,7 +250,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
   };
 
   return (
-    <div className="page">
+    <div className="page-shell">
       <div className="page-head">
         <h1>Settings</h1>
         <span className="muted">Grouped sections</span>
@@ -371,6 +371,23 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
                 </select>
               </b>
             </div>
+            <div className="kv">
+              <span>Reduce animation &amp; blur</span>
+              <b>
+                <button
+                  className={`btn sm ${prefs.reduceFx === false ? 'primary' : ''}`}
+                  onClick={async () => {
+                    const next = await savePrefs({ reduceFx: prefs.reduceFx === false });
+                    notify(next.reduceFx === false ? 'Effects restored' : 'Effects reduced');
+                  }}
+                >
+                  {prefs.reduceFx === false ? 'Off' : 'On'}
+                </button>
+              </b>
+            </div>
+            <p className="muted" style={{ margin: '-4px 0 8px' }}>
+              Disables backdrop blur and looping animations. Recommended if the window flickers.
+            </p>
             <div className="kv">
               <span>Compact mode</span>
               <b>

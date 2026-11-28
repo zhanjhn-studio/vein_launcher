@@ -2,6 +2,14 @@
 declare(strict_types=1);
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
+@set_time_limit(300);
+@ini_set('memory_limit', '256M');
+set_exception_handler(static function (Throwable $e): void {
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => ['code' => 'internal_error', 'message' => 'origin error']], JSON_UNESCAPED_UNICODE);
+});
+
 
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
@@ -15,7 +23,7 @@ if (in_array($origin, $allowedOrigins, true)) {
     header('Vary: Origin');
 }
 header('Access-Control-Allow-Headers: Content-Type, Authorization, X-User');
-header('Access-Control-Allow-Methods: POST, OPTIONS');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);
     exit;
@@ -155,16 +163,178 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 $path = preg_replace('#^/api#', '', $path) ?: '/';
 $segments = array_values(array_filter(explode('/', $path), static fn($s) => $s !== ''));
 
-// API 只接受 POST；按项目隔离：/api/{project}/...
-if ($method !== 'POST') {
+// 默认只接受 POST；OpenAI 兼容的 /v1/models 允许 GET
+$isModelsGet = ($method === 'GET'
+    && ($segments[0] ?? '') === 'zhanjhnapi'
+    && ($segments[1] ?? '') === 'v1'
+    && ($segments[2] ?? '') === 'models');
+if ($method !== 'POST' && !$isModelsGet) {
     fail('method not allowed: use POST', 405, 'method_not_allowed');
 }
-$allowedProjects = ['veinlauncher'];
+$allowedProjects = ['veinlauncher', 'zhanjhnapi'];
 $project = (string)($segments[0] ?? '');
 if (!in_array($project, $allowedProjects, true)) {
     fail('unknown project: ' . ($project !== '' ? $project : '(none)'), 404, 'unknown_project');
 }
 array_shift($segments);
+
+// ---------------- ZHANJHN API 开放平台：转发到本地 Ollama
+if ($project === 'zhanjhnapi') {
+    $path = implode('/', $segments);
+    $allowedPaths = ['v1/chat/completions', 'v1/embeddings', 'v1/models'];
+    if (!in_array($path, $allowedPaths, true)) {
+        fail('unsupported api path', 404, 'not_found');
+    }
+    $auth = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    if (!preg_match('/^Bearer\s+(zhanjhn_sk_[a-f0-9]{48})$/i', $auth, $m)) {
+        fail('缺少或无效的 API 密钥', 401, 'unauthorized');
+    }
+    try {
+        $acc = new PDO($cfg['account_dsn'], $cfg['account_user'], $cfg['account_pass'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+    } catch (Throwable $e) {
+        fail('账号库不可用', 503, 'unavailable');
+    }
+    $stmt = $acc->prepare('SELECT k.*, u.username, u.status FROM api_keys k JOIN users u ON u.id = k.user_id WHERE k.key_hash = ? AND k.enabled = 1 LIMIT 1');
+    $stmt->execute([hash('sha256', $m[1])]);
+    $key = $stmt->fetch();
+    if (!$key || $key['status'] !== 'active') {
+        fail('API 密钥无效或已禁用', 401, 'unauthorized');
+    }
+    $keyDay = date('Y-m-d');
+    $dailyStmt = $acc->prepare('SELECT used_tokens FROM api_key_daily WHERE key_id = ? AND day = ?');
+    $dailyStmt->execute([(int)$key['id'], $keyDay]);
+    $dailyUsed = (int)($dailyStmt->fetchColumn() ?: 0);
+    if ((int)$key['quota_tokens'] > 0 && $dailyUsed >= (int)$key['quota_tokens']) {
+        fail('今日额度已用完，0 点自动重置', 429, 'quota_exceeded');
+    }
+
+    $payload = body();
+    $ollamaBase = (string)($cfg['ollama_url'] ?? '') ?: (string)getenv('OLLAMA_URL') ?: 'http://127.0.0.1:11434';
+    $upstream = rtrim($ollamaBase, '/') . '/' . $path;
+    $method = $path === 'v1/models' ? 'GET' : 'POST';
+    $bodyOut = $method === 'GET' ? null : json_encode($payload, JSON_UNESCAPED_UNICODE);
+    if ($path === 'v1/chat/completions' && !empty($payload['stream'])) {
+        while (ob_get_level() > 0) { @ob_end_flush(); }
+        @set_time_limit(600);
+        header('Content-Type: text/event-stream; charset=utf-8');
+        header('Cache-Control: no-cache');
+        header('X-Accel-Buffering: no');
+        echo ": connected\n\n";
+        @flush();
+        $streamBuf = '';
+        $ch = curl_init($upstream);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $bodyOut,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT => 600,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$streamBuf) {
+                $streamBuf .= $chunk;
+                echo $chunk;
+                @flush();
+                return strlen($chunk);
+            },
+        ]);
+        curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
+        $replyChars = 0;
+        foreach (explode("\n\n", $streamBuf) as $event) {
+            foreach (explode("\n", $event) as $line) {
+                if (strpos($line, 'data:') !== 0) continue;
+                $obj = json_decode(trim(substr($line, 5)), true);
+                if (is_array($obj)) {
+                    $replyChars += strlen((string)($obj['choices'][0]['delta']['content'] ?? ''));
+                }
+            }
+        }
+        $total = max(1, (int)ceil(strlen((string)$bodyOut) / 4) + (int)ceil($replyChars / 4));
+        $acc->prepare('UPDATE api_keys SET used_tokens = used_tokens + ?, last_used = NOW() WHERE id = ?')
+            ->execute([$total, (int)$key['id']]);
+        $acc->prepare('INSERT INTO api_key_daily (key_id, day, used_tokens) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE used_tokens = used_tokens + VALUES(used_tokens)')
+            ->execute([(int)$key['id'], $keyDay, $total]);
+        $acc->prepare('INSERT INTO api_usage (key_id, user_id, model, path, prompt_tokens, completion_tokens, total_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$key['id'], (int)$key['user_id'], (string)($payload['model'] ?? ''), $path, $total, 0, $total]);
+        echo "data: " . json_encode(['done' => true, 'usage' => ['total_tokens' => $total]], JSON_UNESCAPED_UNICODE) . "\n\n";
+        @flush();
+        exit;
+    }
+
+    $raw = '';
+    $status = 0;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($upstream);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_TIMEOUT => 180,
+            CURLOPT_CONNECTTIMEOUT => 10,
+        ]);
+        if ($bodyOut !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $bodyOut);
+        }
+        $raw = (string)curl_exec($ch);
+        $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($raw === '' && $err !== '') {
+            fail('上游模型服务不可用：' . $err, 502, 'upstream_error');
+        }
+    } else {
+        $ctx = stream_context_create(['http' => [
+            'method' => $method,
+            'header' => "Content-Type: application/json\r\n",
+            'content' => $bodyOut ?? '',
+            'timeout' => 180,
+            'ignore_errors' => true,
+        ]]);
+        $raw = (string)@file_get_contents($upstream, false, $ctx);
+        if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $sm)) {
+            $status = (int)$sm[1];
+        }
+    }
+    if ($status >= 400) {
+        $msg = '上游返回 ' . $status;
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded) && isset($decoded['error']['message'])) {
+            $msg = (string)$decoded['error']['message'];
+        }
+        fail($msg, $status ?: 502, 'upstream_error');
+    }
+
+    if ($path === 'v1/models') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo $raw;
+        exit;
+    }
+
+    $decoded = json_decode($raw, true);
+    $usage = is_array($decoded) ? ($decoded['usage'] ?? []) : [];
+    $promptTokens = (int)($usage['prompt_tokens'] ?? 0);
+    $completionTokens = (int)($usage['completion_tokens'] ?? 0);
+    $totalTokens = (int)($usage['total_tokens'] ?? 0);
+    if ($totalTokens <= 0) {
+        $estimate = (int)ceil((strlen($bodyOut ?? '') + strlen((string)($decoded['choices'][0]['message']['content'] ?? ''))) / 4);
+        $totalTokens = max(1, $estimate);
+        $promptTokens = $totalTokens;
+    }
+    $acc->prepare('UPDATE api_keys SET used_tokens = used_tokens + ?, last_used = NOW() WHERE id = ?')
+        ->execute([$totalTokens, (int)$key['id']]);
+    $acc->prepare('INSERT INTO api_key_daily (key_id, day, used_tokens) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE used_tokens = used_tokens + VALUES(used_tokens)')
+        ->execute([(int)$key['id'], $keyDay, $totalTokens]);
+    $acc->prepare('INSERT INTO api_usage (key_id, user_id, model, path, prompt_tokens, completion_tokens, total_tokens) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        ->execute([(int)$key['id'], (int)$key['user_id'], (string)($payload['model'] ?? ''), $path, $promptTokens, $completionTokens, $totalTokens]);
+    header('Content-Type: application/json; charset=utf-8');
+    header('X-Zhanjhn-Tokens: ' . $totalTokens);
+    echo $raw;
+    exit;
+}
+
 
 $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';

@@ -5,17 +5,29 @@ import { LayuiCheckbox } from './ui';
 export function Splash({ firstRun }: { firstRun: boolean }) {
   return (
     <div className="splash">
-      <div className="splash-mark">
-        <img src="logo.png" alt="" />
-        <span>VEIN</span>
+      <div className="splash-stage">
+        <svg className="splash-logo" viewBox="0 0 200 200" role="img" aria-label="Vein Launcher">
+          <rect className="sl-bg" x="2" y="2" width="196" height="196" rx="44" fill="#F2A37E" />
+          <polygon className="sl-face sl-top" points="100,30 166,72 100,100 34,72" fill="#6AA9F4" />
+          <polygon className="sl-face sl-left" points="34,72 100,100 100,170 34,142" fill="#F5C400" />
+          <polygon className="sl-face sl-right" points="166,72 100,100 100,170 166,142" fill="#5B2F8F" />
+          <g className="sl-edges" fill="none" stroke="#fff" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round">
+            <path className="sl-edge e1" d="M100 30 L166 72 L100 100 L34 72 Z" />
+            <path className="sl-edge e2" d="M34 72 L34 142 L100 170 L166 142 L166 72" />
+            <path className="sl-edge e3" d="M100 100 L100 170" />
+          </g>
+          <g className="sl-nodes" fill="#fff">
+            <circle className="sl-node" cx="100" cy="27" r="7" />
+            <circle className="sl-node" cx="33" cy="69" r="7" />
+            <circle className="sl-node" cx="167" cy="69" r="7" />
+            <circle className="sl-node" cx="100" cy="173" r="7" />
+          </g>
+        </svg>
+        <div className="splash-brand">Vein<b>Launcher</b></div>
+        <div className="splash-tag">MINECRAFT JAVA EDITION</div>
       </div>
-      <h1>欢迎使用 Vein Launcher</h1>
-      <p className="muted">
-        {firstRun ? '第一次使用？正在为你准备运行环境。' : '正在启动，请稍候…'}
-      </p>
-      <div className="splash-bar">
-        <i />
-      </div>
+      <div className="splash-bar"><i /></div>
+      <p className="splash-note">{firstRun ? '正在准备运行环境…' : '正在启动…'}</p>
     </div>
   );
 }
