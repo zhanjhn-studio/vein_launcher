@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { on, rpc } from './bridge';
+import { CommandBlockWorkbench, CommandBlockEntryCard, loadWorkspaces } from './commandBlocks';
 import { currentLang, t } from './i18n';
 import {
   displayHint,
@@ -192,6 +193,8 @@ export function ToolsPage({ notify }: { notify: (text: string) => void }) {
   // 整个「指令」区块默认收起，点标题展开
   const lang = currentLang();
   const [open, setOpen] = useState(false);
+  const [cbOpen, setCbOpen] = useState(false);
+  const [cbCount, setCbCount] = useState(() => loadWorkspaces().list.length);
   const [filter, setFilter] = useState('');
   const [binding, setBinding] = useState<BindResult | null>(null);
   const [error, setError] = useState('');
@@ -746,6 +749,19 @@ export function ToolsPage({ notify }: { notify: (text: string) => void }) {
           </>
         )}
       </div>
+      {cbOpen ? (
+        <CommandBlockWorkbench
+          agent={agent}
+          notify={notify}
+          onClose={() => {
+            setCbOpen(false);
+            setCbCount(loadWorkspaces().list.length);
+          }}
+        />
+      ) : (
+        <CommandBlockEntryCard count={cbCount} onOpen={() => setCbOpen(true)} />
+      )}
+
     </div>
   );
 }

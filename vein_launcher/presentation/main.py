@@ -128,54 +128,140 @@ class LoggingPage(QWebEnginePage):
         return False
 
 
+class _WinButton(QToolButton):
+    """窗口按钮：矢量绘制图标，避免字体字形错位。"""
+
+    NORMAL = "normal"
+    CLOSE = "close"
+
+    def __init__(self, kind: str, parent=None):
+        super().__init__(parent)
+        self._kind = kind
+        self._hot = False
+        self.setFixedSize(40, 28)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.setToolTip({"min": "最小化", "max": "最大化", "close": "关闭"}.get(kind, ""))
+        self._style_button()
+
+    def _style_button(self, hover: bool = False) -> None:
+        if self._kind == "close" and hover:
+            bg, fg = "#c0504d", "#ffffff"
+        elif hover:
+            bg, fg = "rgba(255,255,255,.09)", "#f0f2f6"
+        else:
+            bg, fg = "transparent", "#9aa5b6"
+        self.setStyleSheet(
+            f"""QToolButton {{ background: {bg}; border: 0; border-radius: 7px; }}
+                QToolButton::hover {{ background: {bg}; }}"""
+        )
+        self._fg = fg
+        self.update()
+
+    def enterEvent(self, event) -> None:  # noqa: N802
+        self._style_button(hover=True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:  # noqa: N802
+        self._style_button(hover=False)
+        super().leaveEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        # 先让样式表画背景，再叠加矢量图标
+        super().paintEvent(event)
+        from PySide6.QtGui import QColor, QPainter, QPen
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(QColor(self._fg), 1.3)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        p.setPen(pen)
+        cx, cy, r = self.width() / 2, self.height() / 2, 4.5
+        if self._kind == "min":
+            p.drawLine(int(cx - r), int(cy + r * 0.4), int(cx + r), int(cy + r * 0.4))
+        elif self._kind == "max":
+            p.drawRect(int(cx - r), int(cy - r * 0.85), int(r * 2), int(r * 1.85))
+        else:
+            d = r * 0.95
+            p.drawLine(int(cx - d), int(cy - d), int(cx + d), int(cy + d))
+            p.drawLine(int(cx + d), int(cy - d), int(cx - d), int(cy + d))
+        p.end()
+
+
 class TitleBar(QWidget):
-    """自绘标题栏：拖动、最小化、最大化、关闭（替代系统原生边框）"""
+    """自绘标题栏：品牌区 + 窗口控制，支持深浅主题跟随。"""
+
+    # Windows 主题色（跟随前端 --accent）
+    _DARK = dict(bg="#14171d", line="#242a34", text="#e9ecf3",
+                 sub="#6f7a8c", accent="#fb923c")
+    _LIGHT = dict(bg="#f7f9fc", line="#dde4ee", text="#1f2837",
+                  sub="#94a0b2", accent="#f97316")
 
     def __init__(self, window):
         super().__init__(window)
         self._window = window
         self._drag_offset = None
-        self.setFixedHeight(40)
+        self._theme = "dark"
+        self.setFixedHeight(42)
         self.setObjectName("vlTitleBar")
-        self.setStyleSheet(
-            """
-            #vlTitleBar { background: #1b1f27; border-bottom: 1px solid #2b313d; }
-            #vlTitleBar QLabel { color: #a4aec0; font-size: 12px; background: transparent; }
-            #vlWinBtn {
-                color: #a4aec0; background: transparent; border: 0;
-                min-width: 42px; min-height: 28px; font-size: 13px; border-radius: 6px;
-            }
-            #vlWinBtn:hover { background: #2d3441; color: #e6e9f0; }
-            #vlCloseBtn:hover { background: #c0504d; color: #ffffff; }
-            """
-        )
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 0, 6, 0)
-        layout.setSpacing(4)
+        layout.setContentsMargins(14, 0, 8, 0)
+        layout.setSpacing(0)
 
-        logo = QLabel(self)
+        self._logo = QLabel(self)
+        self._logo.setFixedSize(20, 20)
         icon_path = _resources_dir() / "assets" / "logo.png"
         if icon_path.is_file():
-            logo.setPixmap(QIcon(str(icon_path)).pixmap(20, 20))
-        title = QLabel(f"Vein Launcher {VERSION}", self)
-        title.setStyleSheet("color:#e6e9f0; font-size:12.5px; font-weight:600;")
-        layout.addWidget(logo)
+            self._logo.setPixmap(
+                QIcon(str(icon_path)).pixmap(20, 20, QIcon.Mode.Normal, QIcon.State.Off)
+            )
+        layout.addWidget(self._logo)
+        layout.addSpacing(9)
+
+        self._title = QLabel("Vein Launcher", self)
+        layout.addWidget(self._title)
         layout.addSpacing(8)
-        layout.addWidget(title)
+
+        self._version = QLabel(f"v{VERSION}", self)
+        layout.addWidget(self._version)
         layout.addStretch(1)
 
-        for text, name, slot, tip in (
-            ("─", "vlWinBtn", self._window.showMinimized, "最小化"),
-            ("❐", "vlWinBtn", self._toggle_max, "最大化"),
-            ("✕", "vlCloseBtn", self._window.close, "关闭"),
+        self._buttons = []
+        for kind, slot in (
+            ("min", self._window.showMinimized),
+            ("max", self._toggle_max),
+            ("close", self._window.close),
         ):
-            button = QToolButton(self)
-            button.setText(text)
-            button.setObjectName(name)
-            button.setToolTip(tip)
-            button.clicked.connect(slot)
-            layout.addWidget(button)
+            btn = _WinButton(kind, self)
+            btn.clicked.connect(slot)
+            self._buttons.append(btn)
+            layout.addWidget(btn)
+
+        self._apply_theme("dark")
+
+    def _apply_theme(self, name: str) -> None:
+        self._theme = name
+        c = self._LIGHT if name == "light" else self._DARK
+        self.setStyleSheet(
+            f"#vlTitleBar {{ background: {c['bg']}; border-bottom: 1px solid {c['line']}; }}"
+        )
+        self._title.setStyleSheet(
+            f"color: {c['text']}; font-size: 12.5px; font-weight: 600;"
+            f" background: transparent; letter-spacing: .2px;"
+        )
+        self._version.setStyleSheet(
+            f"color: {c['sub']}; font-size: 11px; background: transparent;"
+            f" padding: 1px 6px; border-radius: 4px;"
+            f" border: 1px solid {c['line']};"
+        )
+        for btn in self._buttons:
+            btn._style_button(btn._hot)
+
+    def set_theme(self, name: str) -> None:
+        """外部（前端主题切换）调用：dark / light"""
+        if name in ("dark", "light") and name != self._theme:
+            self._apply_theme(name)
 
     def _toggle_max(self) -> None:
         if self._window.isMaximized():
@@ -223,6 +309,10 @@ class MainWindow(QMainWindow):
 
         self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.view = QWebEngineView(self)
+        # WebEngine 页面始终绘制不透明底色；提示 Qt 不必在每次重绘前清空
+        # backing store，可避免部分显卡/驱动下的黑白闪帧。
+        self.view.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        self.view.setStyleSheet("background: #101318;")
         page = LoggingPage(self.view)
         # 提前给页面铺底色，避免首帧白屏闪烁
         page.setBackgroundColor(QColor("#101318"))
@@ -304,8 +394,18 @@ class MainWindow(QMainWindow):
     def _on_load_finished(self, ok: bool) -> None:
         if ok:
             logger.info("页面加载完成")
+            self._inject_titlebar_bridge()
         else:
             logger.error("页面加载失败")
+
+    def _inject_titlebar_bridge(self) -> None:
+        """加载完成后同步一次主题（前端 applyTheme 也会持续同步）。"""
+        self.view.page().runJavaScript(
+            "try {"
+            "  var t = document.documentElement.dataset.theme;"
+            "  if (t) window.__veinTitleBarTheme && window.__veinTitleBarTheme(t);"
+            "} catch (e) {}"
+        )
 
     def _on_pick_directory(self, holder: dict) -> None:
         """在 UI 线程弹出目录选择框（供 bridge 的 app.pickDirectory 使用）"""

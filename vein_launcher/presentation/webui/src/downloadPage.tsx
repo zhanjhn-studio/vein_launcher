@@ -247,14 +247,21 @@ export function DownloadPage({
           <h1>Download</h1>
           <span className="muted">Pick a category, then choose exactly what to install</span>
         </div>
+        <div className="catalog-summary">
+          <span className="catalog-summary-icon"><i className="layui-icon layui-icon-download-circle" /></span>
+          <div><b>内容库</b><p>选择内容类型开始浏览，安装前可查看版本与加载器兼容信息。</p></div>
+          <span className="catalog-summary-count">{CATEGORIES.length}<small> 个分类</small></span>
+        </div>
         <div className="cat-grid">
           {CATEGORIES.map((c) => (
             <button className="cat-card" key={c.key} onClick={() => openCategory(c.key)}>
-              <img src={`icons/${c.icon}`} alt="" />
+              <span className="cat-card-art"><img src={`icons/${c.icon}`} alt="" /></span>
               <div>
+                <small className="cat-card-kicker">{c.project || c.key.toUpperCase()}</small>
                 <b>{c.label}</b>
                 <p>{c.desc}</p>
               </div>
+              <span className="cat-card-arrow"><i className="layui-icon layui-icon-right" /></span>
             </button>
           ))}
         </div>
@@ -286,6 +293,7 @@ export function DownloadPage({
       </div>
 
       <div className="filter-row">
+        <span className="filter-label"><i className="layui-icon layui-icon-screen-full" />筛选内容</span>
         <select value={mcVersion} onChange={(e) => setMcVersion(e.target.value)}>
           <option value="">Any MC version</option>
           {versions.slice(0, 80).map((v) => (

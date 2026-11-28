@@ -344,17 +344,13 @@ export function DownloadMonitor() {
     : 0;
 
   return (
-    <div
-      className={`monitor ${running.length ? 'busy' : ''}`}
-      title="Download monitor"
-      role="button"
-      tabIndex={0}
-      onClick={() => { window.location.hash = '#/downloads'; }}
-      onKeyDown={(e) => { if (e.key === 'Enter') window.location.hash = '#/downloads'; }}
-    >
+    <div className={`monitor ${running.length ? 'busy' : ''}`}>
       <div className="monitor-mini">
-        <div
-          className="monitor-ring"
+        <button
+          className="monitor-trigger monitor-ring"
+          title="悬停查看下载详情，点击打开下载列表"
+          aria-label="打开下载列表"
+          onClick={() => { window.location.hash = '#/downloads'; }}
           style={{
             background: running.length
               ? `conic-gradient(var(--accent) ${overall * 3.6}deg, var(--surface-3) 0)`
@@ -368,7 +364,7 @@ export function DownloadMonitor() {
               <i className="layui-icon layui-icon-download-circle" />
             )}
           </span>
-        </div>
+        </button>
         {running.length > 0 && <em className="monitor-count">{running.length}</em>}
       </div>
 

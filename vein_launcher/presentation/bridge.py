@@ -235,6 +235,7 @@ class ApiBridge(QObject):
             "update.install": self._update_install,
             "ui.prefs": self._ui_prefs,
             "ui.setPrefs": self._ui_set_prefs,
+            "ui.titleTheme": self._ui_title_theme,
             "ui.importWallpaper": self._ui_import_wallpaper,
             "tools.copy": self._tools_copy,
             "tools.bindHotkeys": self._tools_bind_hotkeys,
@@ -1490,6 +1491,18 @@ class ApiBridge(QObject):
             "wallpaper": _wallpaper_payload(getattr(ui, "wallpaper", "")),
             "accent": str(getattr(ui, "accent", "") or ""),
         }
+
+    async def _ui_title_theme(self, name: Any = "dark") -> dict:
+        """前端主题切换时同步原生标题栏（dark / light）。"""
+        value = "light" if str(name).strip().lower() == "light" else "dark"
+        window = self.parent()
+        bar = getattr(window, "titlebar", None)
+        if bar is not None and hasattr(bar, "set_theme"):
+            try:
+                bar.set_theme(value)
+            except Exception:  # noqa: BLE001 — 标题栏异常不应影响主题切换
+                logger.debug("标题栏主题同步失败", exc_info=True)
+        return {"theme": value}
 
     async def _ui_set_prefs(
         self,

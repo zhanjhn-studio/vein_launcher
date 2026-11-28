@@ -203,6 +203,7 @@ export function SkinsPage({ notify }: { notify: (text: string) => void }) {
       ) : (
         <div className="skin-layout">
           <aside className="skin-accounts">
+            <div className="skin-account-heading"><b>选择角色</b><span>{rows.length} 个账号</span></div>
             {rows.map((row) => (
               <button
                 key={row.id}
@@ -219,6 +220,7 @@ export function SkinsPage({ notify }: { notify: (text: string) => void }) {
           </aside>
 
           <section className="skin-main">
+            <div className="skin-workspace-heading"><div><span>外观工作台</span><b>{active?.username || '选择一个账号'}</b></div><span className="skin-format">PNG · 64 × 64</span></div>
             <div className="skin-preview">
               {preview ? (
                 <>

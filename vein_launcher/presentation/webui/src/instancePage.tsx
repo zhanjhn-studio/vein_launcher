@@ -175,6 +175,7 @@ export function InstancePage({
 
       <div className="instance-layout">
         <aside className="instance-list">
+          <div className="instance-list-heading"><b>我的实例</b><span>{installed.length}</span></div>
           {installed.map((item) => (
             <button
               key={item.id}
@@ -190,6 +191,7 @@ export function InstancePage({
         <section className="instance-main">
           <header className="instance-head">
             <div>
+              <span className="instance-kicker">GAME INSTANCE</span>
               <h2>{version}</h2>
               <span className="muted">
                 {contents.mod?.length ?? 0} mods · {worlds.length} worlds

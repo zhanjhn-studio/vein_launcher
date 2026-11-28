@@ -116,27 +116,8 @@ function useHashRoute(): [string, (page: string) => void] {
   }, []);
   const navigate = useCallback((next: string) => {
     const target = KNOWN_PAGES.has(next) ? next : 'launch';
-    const apply = () => {
-      if (pageFromHash() !== target) window.location.hash = `#/${target}`;
-      setPageState(target);
-    };
-    // 浏览器支持 View Transitions 时，切页做整页交叉淡入；否则退回 mount 动画
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => unknown;
-    };
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (typeof doc.startViewTransition === 'function' && !reduced) {
-      const root = document.documentElement;
-      root.classList.add('vt');
-      const transition = doc.startViewTransition(apply) as
-        | { finished?: Promise<void> }
-        | undefined;
-      const clear = () => root.classList.remove('vt');
-      if (transition && transition.finished) transition.finished.then(clear, clear);
-      else window.setTimeout(clear, 420);
-    } else {
-      apply();
-    }
+    if (pageFromHash() !== target) window.location.hash = `#/${target}`;
+    setPageState(target);
   }, []);
   return [page, navigate];
 }
@@ -310,13 +291,16 @@ export function App() {
 
   const lightNews = (news?.announcements ?? []).filter((a) => a.level !== 'heavy');
   const current = NAV.find((n) => n.key === page) ?? NAV[0];
+  const currentGroup = NAV_GROUPS.find((group) =>
+    group.items.some((item) => item.key === current.key)
+  );
 
   if (!booted) {
     return <Splash firstRun={firstRun} />;
   }
 
   return (
-    <div className={`app ${prefs.compactMode ? 'compact' : ''}`}>
+    <div className={`app clean-ui stable-render ${prefs.compactMode ? 'compact' : ''}`}>
       {/* Image wallpapers use the body background; only video needs a real element */}
       {page === 'launch' && prefs.wallpaper?.kind === 'video' && (
         <WallpaperLayer wallpaper={prefs.wallpaper} />
@@ -337,23 +321,31 @@ export function App() {
       >
         <div className="side-brand">
           <img src="logo.png" alt="Vein" />
-          <span>VEIN</span>
+          <span><b>VEIN</b><small>LAUNCHER</small></span>
         </div>
-        <nav className="side-nav">
-          {NAV.map((item, index) => (
-            <button
-              key={item.key}
-              style={{ ['--i' as string]: index } as React.CSSProperties}
-              className={`side-btn ${page === item.key ? 'active' : ''} ${item.star ? 'star' : ''}`}
-              title={t(item.label)}
-              onClick={() => {
-                setPage(item.key);
-                if (prefs.compactMode) setSideOpen(false);
-              }}
-            >
-              <img className="side-ico" src={`icons/${item.iconImg}`} alt="" />
-              <span className="txt">{t(item.label)}</span>
-            </button>
+        <div className="side-caption">导航</div>
+        <nav className="side-nav" aria-label="主导航">
+          {NAV_GROUPS.map((group) => (
+            <section className="side-nav-group" key={group.id} aria-label={t(group.title)}>
+              <span className="side-group-title">{t(group.title)}</span>
+              {group.items.map((item, index) => (
+                <button
+                  key={item.key}
+                  style={{ ['--i' as string]: index } as React.CSSProperties}
+                  className={`side-btn ${page === item.key ? 'active' : ''} ${item.star ? 'star' : ''}`}
+                  data-tip={t(item.label)}
+                  aria-current={page === item.key ? 'page' : undefined}
+                  onClick={() => {
+                    setPage(item.key);
+                    if (prefs.compactMode) setSideOpen(false);
+                  }}
+                >
+                  <img className="side-ico" src={`icons/${item.iconImg}`} alt="" />
+                  <span className="txt">{t(item.label)}</span>
+                  {item.key === 'launch' && installed.length > 0 && <span className="nav-count">{installed.length}</span>}
+                </button>
+              ))}
+            </section>
           ))}
         </nav>
         <div className="side-foot">
@@ -364,10 +356,15 @@ export function App() {
 
       <main className="main">
         <header className="main-head">
-          <img className="head-ico" src={`icons/${current.iconImg}`} alt="" />
-          <h1>{t(current.label)}</h1>
-          <span className="sub">Vein Launcher {version}</span>
+          <div className="head-page">
+            <span className="head-breadcrumb">VEIN / {t(currentGroup?.title ?? '工作台')}</span>
+            <div className="head-title-row">
+              <img className="head-ico" src={`icons/${current.iconImg}`} alt="" />
+              <h1>{t(current.label)}</h1>
+            </div>
+          </div>
           <div className="spacer" />
+          <span className="head-status"><i />{installed.length} 个实例</span>
           <button className={`head-account ${me ? 'on' : ''}`} onClick={() => setPage('account')} title="我的账号">
             {me ? (
               <>
@@ -382,7 +379,6 @@ export function App() {
               <span className="head-name">登录</span>
             )}
           </button>
-          <span className="sub">{installed.length} instances</span>
         </header>
 
         {lightNews.length > 0 && !dismissed && (
@@ -405,6 +401,7 @@ export function App() {
         )}
 
         <div className="main-body">
+          <div className="workspace">
           {page === 'launch' && (
             <LaunchPage
               onRefresh={refreshInstalled}
@@ -445,6 +442,7 @@ export function App() {
           {page === 'mlc' && <MlcPage installed={installed} selected={selected} notify={notify} />}
           {page === 'settings' && <SettingsPage notify={notify} />}
           {page === 'tools' && <ToolsPage notify={notify} />}
+          </div>
         </div>
       </main>
 

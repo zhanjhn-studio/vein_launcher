@@ -499,17 +499,19 @@ export function PluginsPage({ notify }: { notify: (text: string) => void }) {
                 >
                   <span className="title">{p.displayName}</span>
                   <span className="sub">v{p.version} · {p.loaded ? '运行中' : p.enabled ? '待加载' : '已禁用'}</span>
-                  <button
-                    type="button"
-                    className={`btn sm plug-toggle ${p.enabled ? 'is-on' : 'is-off'}`}
-                    disabled={busy === p.name}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggle(p.name, !p.enabled);
-                    }}
+                  <label
+                    className="vl-switch"
+                    title={p.enabled ? '禁用插件' : '启用插件'}
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    {p.enabled ? '禁用' : '启用'}
-                  </button>
+                    <input
+                      type="checkbox"
+                      checked={p.enabled}
+                      disabled={busy === p.name}
+                      onChange={() => toggle(p.name, !p.enabled)}
+                    />
+                    <span className="vl-slider" />
+                  </label>
                 </div>
               ))}
             </div>

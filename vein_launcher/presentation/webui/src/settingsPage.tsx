@@ -258,7 +258,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
 
       <div className="accordion">
         <details className="acc-item" open>
-          <summary>Appearance</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-theme" /></span><span><b>Appearance</b><small>Theme, colors and layout</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             <div className="kv">
               <span>Theme</span>
@@ -275,6 +275,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
                   <option value="dark">Dark</option>
                   <option value="light">Light</option>
                   <option value="clear">Clear</option>
+                  <option value="glass">透明毛玻璃</option>
                   <option value="system">System</option>
                 </select>
               </b>
@@ -465,7 +466,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
         </details>
 
         <details className="acc-item">
-          <summary>Accounts</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-username" /></span><span><b>Accounts</b><small>Sign-in methods and profiles</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             {accounts.length === 0 && <p className="muted">No accounts yet</p>}
             {accounts.map((acc) => (
@@ -598,7 +599,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
         </details>
 
         <details className="acc-item">
-          <summary>Java runtime</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-console" /></span><span><b>Java runtime</b><small>Runtime detection and versions</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             <div className="row-actions" style={{ marginTop: 0 }}>
               <button className="btn sm" onClick={detect}>
@@ -630,7 +631,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
         </details>
 
         <details className="acc-item">
-          <summary>Game folder</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-folder" /></span><span><b>Game folder</b><small>Storage locations and files</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             <div className="kv">
               <span>Current</span>
@@ -664,7 +665,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
         </details>
 
         <details className="acc-item">
-          <summary>Logs</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-align-left" /></span><span><b>Logs</b><small>Diagnostics and log files</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             <p className="muted">
               Written daily to VeinLauncher/log, split into launcher / plugin / mlc / download.
@@ -678,7 +679,7 @@ export function SettingsPage({ notify }: { notify: (text: string) => void }) {
         </details>
 
         <details className="acc-item">
-          <summary>About</summary>
+          <summary><span className="settings-section-icon"><i className="layui-icon layui-icon-about" /></span><span><b>About</b><small>Version and project information</small></span><i className="layui-icon layui-icon-down settings-chevron" /></summary>
           <div className="acc-body">
             <div className="kv"><span>Version</span><b>{info?.version ?? '—'}</b></div>
             <div className="kv"><span>Data folder</span><b className="mono">{info?.dataDir ?? '—'}</b></div>
